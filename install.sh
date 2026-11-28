@@ -74,6 +74,10 @@ case "${1:-}" in
     script=$(curl -q --proto '=https' --proto-redir '=https' -fsSL "$installer") || { echo "WeCode: cannot download the installer" >&2; exit 1; }
     if [ "$1" = uninstall ]; then set -- --uninstall; else shift; fi
     exec /bin/sh -c "$script" wecode-installer "$@" ;;
+  --version)
+    read -r active < "$root/current" 2>/dev/null || { echo "WeCode: no active version; run the installer again" >&2; exit 1; }
+    printf 'wecode %s\n' "${active#v}"
+    exit 0 ;;
 esac
 read -r active < "$root/current" 2>/dev/null || { echo "WeCode: no active version; run the installer again" >&2; exit 1; }
 exec "$root/versions/$active/wecode" "$@"

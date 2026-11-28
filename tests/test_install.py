@@ -49,7 +49,8 @@ class InstallFixture(unittest.TestCase):
                 entry = zipfile.ZipInfo(self.bundle+"/"+name)
                 entry.create_system = 3
                 entry.external_attr = ((stat.S_IFLNK if name=="escape-link" else stat.S_IFREG) | 0o755) << 16
-                z.writestr(entry,"#!/bin/sh\necho \"$0\"\n" if "/" not in name and name != "release.json" else "{}")
+                script = "#!/bin/sh\nif [ \"$1\" = --version ]; then echo wecode 0.0.0-dev; else echo \"$0\"; fi\n"
+                z.writestr(entry, script if "/" not in name and name != "release.json" else "{}")
         self.write_sum()
 
     def write_sum(self, bad=False):
@@ -116,6 +117,18 @@ class InstallFixture(unittest.TestCase):
             os.utime(self.home/f".local/opt/wecode/versions/v1.2.{number}/.wecode-install-sha256",(1000+number,1000+number))
         self.assertEqual(self.versions(),["v1.2.3","v1.2.4","v1.2.5"])
         self.assertEqual(self.active(),"v1.2.5")
+
+
+    def test_version_reports_the_active_release_tag(self):
+        self.make_zip()
+        self.assertEqual(self.run_install("v1.2.3").returncode, 0)
+        result = subprocess.run([str(self.home/".local/bin/wecode"), "--version"], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "wecode 1.2.3")
+        self.assertEqual(self.run_install("v1.2.4").returncode, 0)
+        result = subprocess.run([str(self.home/".local/bin/wecode"), "--version"], env=self.env, text=True, capture_output=True)
+        self.assertEqual(result.stdout.strip(), "wecode 1.2.4")
+        self.assertEqual(self.launched().endswith("/versions/v1.2.4/wecode"), True)
 
     def test_previous_pinned_entry_is_upgraded(self):
         self.make_zip()

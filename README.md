@@ -18,7 +18,7 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/TheShy715/wecode-release/main/install.ps1 | iex
 ```
 
-The installer selects a published platform ZIP, checks its SHA-256 and installs for the current user. No Rust, Node.js or Python developer environment is required. Unix needs curl, unzip and a SHA-256 utility; Windows needs PowerShell 5.1+ and the binary's runtime prerequisites. Prefer downloading and reviewing a script before executing it; pin its Git commit URL when reproducibility matters.
+The installer selects a published platform ZIP, checks its SHA-256 and installs for the current user. If a release is independently signed and a trust anchor is present, the Unix installer also verifies an OpenSSH Ed25519 signature over SHA256SUMS; current published versions are not signed that way yet. No Rust, Node.js or Python developer environment is required. Unix needs curl, unzip and a SHA-256 utility (and ssh-keygen only when verifying a signature); Windows needs PowerShell 5.1+ and the binary's runtime prerequisites. Prefer downloading and reviewing a script before executing it; pin its Git commit URL when reproducibility matters.
 
 After installation, follow any displayed PATH instructions, then:
 

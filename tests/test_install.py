@@ -29,7 +29,7 @@ class InstallFixture(unittest.TestCase):
             arch = "arm64"
         self.bundle = f"wecode-{os_name}-{arch}"
         self.zip = self.assets / (self.bundle + ".zip")
-        for name in "unzip awk grep cmp mktemp uname getconf sysctl mkdir rm rmdir cat mv cp chmod ln sha256sum shasum basename sed ls ps sort head tr".split():
+        for name in "unzip awk grep cmp mktemp uname getconf sysctl mkdir rm rmdir cat mv cp chmod ln sha256sum shasum basename sed ls ps sort head tr ssh-keygen".split():
             path = shutil.which(name)
             if path:
                 (tools/name).symlink_to(path)
@@ -189,6 +189,64 @@ class InstallFixture(unittest.TestCase):
         result = self.run_install()
         self.assertNotEqual(result.returncode,0)
         self.assertEqual(entry.read_text(),"unrelated")
+    def sign_sums(self, key_dir=None):
+        key_dir = Path(key_dir or (self.root / "signkey"))
+        key_dir.mkdir(parents=True, exist_ok=True)
+        key = key_dir / "id_ed25519"
+        if not key.exists():
+            subprocess.run(
+                ["ssh-keygen", "-t", "ed25519", "-f", str(key), "-N", "", "-C", "wecode-release-test", "-q"],
+                check=True,
+            )
+        sums = self.assets / "SHA256SUMS"
+        sig = self.assets / "SHA256SUMS.sig"
+        if sig.exists():
+            sig.unlink()
+        subprocess.run(
+            ["ssh-keygen", "-Y", "sign", "-f", str(key), "-n", "wecode-release", str(sums)],
+            check=True, capture_output=True, text=True,
+        )
+        parts = key.with_suffix(".pub").read_text().split()
+        allowed = key_dir / "allowed_signers"
+        allowed.write_text(f'wecode-release namespaces="wecode-release" {parts[0]} {parts[1]}\n')
+        self.env["WECODE_RELEASE_ALLOWED_SIGNERS"] = str(allowed)
+        return allowed
+
+    def test_signed_checksums_install_and_pin_the_trust_anchor(self):
+        self.make_zip()
+        self.sign_sums()
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        trusted = self.home / ".local/opt/wecode/trusted.pub"
+        self.assertTrue(trusted.is_file())
+        self.assertTrue(self.launched().endswith("/versions/v1.2.3/wecode"))
+
+    def test_tampered_signed_checksums_are_rejected(self):
+        self.make_zip()
+        self.sign_sums()
+        self.write_sum(bad=True)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("signature verification failed", result.stderr)
+        self.assertFalse((self.home / ".local/bin/wecode").exists())
+
+    def test_trusted_anchor_rejects_an_unsigned_release(self):
+        self.make_zip()
+        self.sign_sums()
+        self.assertEqual(self.run_install("v1.2.3").returncode, 0)
+        (self.assets / "SHA256SUMS.sig").unlink()
+        failed = self.run_install("v1.2.4")
+        self.assertNotEqual(failed.returncode, 0)
+        self.assertIn("unsigned", failed.stderr)
+        self.assertEqual(self.active(), "v1.2.3")
+
+    def test_unsigned_release_without_a_trust_anchor_still_installs(self):
+        self.make_zip()
+        result = self.run_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertFalse((self.home / ".local/opt/wecode/trusted.pub").exists())
+
+
 
 if __name__ == "__main__":
     unittest.main()

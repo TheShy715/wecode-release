@@ -3,6 +3,10 @@ set -eu
 umask 077
 fail() { printf 'WeCode: %s\n' "$*" >&2; exit 1; }
 repo=https://github.com/TheShy715/wecode-release
+# Production OpenSSH Ed25519 public key, pinned after a controlled key ceremony.
+# Empty: no first-install trust anchor. A local ~/.local/opt/wecode/trusted.pub
+# still requires a valid SHA256SUMS.sig. This is not Apple or Microsoft OS trust.
+RELEASE_PUBKEY=
 version=
 uninstall=
 usage='Usage: install.sh [--version vX.Y.Z] | --uninstall'
@@ -90,6 +94,32 @@ found=$(command -v wecode 2>/dev/null || :)
 url=$repo/releases/download/$version
 printf 'Installing WeCode %s (%s/%s)...\n' "$version" "$os" "$arch"
 fetch -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" || fail "Cannot download release checksums"
+have_sig=
+if fetch -o "$tmp/SHA256SUMS.sig" "$url/SHA256SUMS.sig"; then
+  have_sig=1
+else
+  rm -f "$tmp/SHA256SUMS.sig"
+fi
+trusted=$root/trusted.pub
+allowed=
+if [ -n "${WECODE_RELEASE_ALLOWED_SIGNERS:-}" ]; then
+  allowed=$WECODE_RELEASE_ALLOWED_SIGNERS
+elif [ -f "$trusted" ]; then
+  allowed=$trusted
+elif [ -n "$RELEASE_PUBKEY" ]; then
+  printf 'wecode-release namespaces="wecode-release" %s\n' "$(printf '%s\n' "$RELEASE_PUBKEY" | awk '{print $1, $2}')" > "$tmp/allowed_signers"
+  allowed=$tmp/allowed_signers
+fi
+if [ -n "$allowed" ]; then
+  [ -n "$have_sig" ] || fail "This install requires SHA256SUMS.sig; the release is unsigned"
+  command -v ssh-keygen >/dev/null 2>&1 || fail "ssh-keygen is required to verify the release signature"
+  ssh-keygen -Y verify -f "$allowed" -I wecode-release -n wecode-release -s "$tmp/SHA256SUMS.sig" < "$tmp/SHA256SUMS" \
+    || fail "Release signature verification failed; refusing to continue"
+  if [ ! -f "$trusted" ]; then
+    cp "$allowed" "$trusted" || fail "Cannot install the release trust anchor"
+    chmod 600 "$trusted" || :
+  fi
+fi
 expected=$(LC_ALL=C awk -v asset="$asset" '
   $NF==asset {n++; h=substr($0,1,64); if(substr($0,65)!="  " asset || h !~ /^[0-9a-f]+$/ || length(h)!=64) bad=1}
   END {if(n!=1 || bad) exit 1; print h}' "$tmp/SHA256SUMS") || fail "No valid checksum for $asset; target unavailable or checksum list invalid"

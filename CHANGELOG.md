@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Unix installer can verify an OpenSSH Ed25519 signature over SHA256SUMS when a trust anchor is present, and pins ~/.local/opt/wecode/trusted.pub after the first success. Unsigned current releases still install with HTTPS and SHA-256. No production signing key is designated yet; v0.1.0–v0.1.2 remain unsigned. This is not Apple or Microsoft OS code signing.
+
 ## v0.1.2
 
 - Linux x86_64 package from source c1f531e8. The packaged `wecode --version` now matches the release tag.

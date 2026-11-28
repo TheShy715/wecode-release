@@ -13,7 +13,7 @@ The development repository builds and verifies the actual WeCode binaries. This 
 
 ## Trust and security
 
-The initial lightweight trust contract uses official HTTPS GitHub URLs and SHA-256 alongside the assets. This detects corrupted or mismatched downloads, not a compromised publisher account or distribution origin. The installer URL at main is mutable. Independent signing or attestation is a separate improvement; do not imply that it is already implemented. Never disable OS protection or silently install system dependencies.
+The initial lightweight trust contract uses official HTTPS GitHub URLs and SHA-256 alongside the assets. This detects corrupted or mismatched downloads, not a compromised publisher account or distribution origin. The installer URL at main is mutable. The Unix installer can verify an OpenSSH Ed25519 signature over SHA256SUMS when a trust anchor is present (a pinned RELEASE_PUBKEY, or ~/.local/opt/wecode/trusted.pub after a first successful verification). Published v0.1.0–v0.1.2 have no SHA256SUMS.sig, and no production public key is pinned yet, so current installs still use HTTPS and SHA-256 only. Do not describe those releases as independently signed, and do not treat this signature as Apple or Microsoft OS trust. Never disable OS protection or silently install system dependencies.
 
 Before public publication, confirm authorization for the actual payload, including third-party notices. Use the existing package verifier and actual basic-use evidence for each included target. A valid ZIP or internal qualification is not a public license. No full regression matrix or paid signature service is required for every release.
 

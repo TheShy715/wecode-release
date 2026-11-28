@@ -2,7 +2,10 @@
 
 ## Unreleased
 
-- Unix installer: `wecode --version` prints the active release tag (the packaged binary in v0.1.0/v0.1.1 still reports the crate version 0.1.0).
+## v0.1.2
+
+- Linux x86_64 package from source c1f531e8. The packaged `wecode --version` now matches the release tag.
+- Still Linux x86_64 only; macOS and Windows packages are not available yet.
 
 ## v0.1.1
 

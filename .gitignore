@@ -1,0 +1,10 @@
+*.zip
+*.tar.gz
+*.exe
+*.dmg
+*.msi
+*.pem
+*.key
+.env
+__pycache__/
+.stage*/

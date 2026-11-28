@@ -1,0 +1,102 @@
+import hashlib
+import os
+from pathlib import Path
+import platform
+import shutil
+import stat
+import subprocess
+import tempfile
+import unittest
+import zipfile
+
+SCRIPT = Path(__file__).resolve().parents[1] / "install.sh"
+
+@unittest.skipUnless(platform.system() in ("Linux", "Darwin"), "Unix installer fixture")
+class InstallFixture(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.root = Path(self.tmp.name)
+        self.home = self.root / "home"
+        self.home.mkdir()
+        tools = self.root / "tools"
+        tools.mkdir()
+        self.assets = self.root / "assets"
+        self.assets.mkdir()
+        os_name = {"Linux":"linux","Darwin":"macos"}[platform.system()]
+        arch = {"aarch64":"arm64","amd64":"x86_64"}.get(platform.machine().lower(),platform.machine().lower())
+        if os_name == "macos" and subprocess.run(["sysctl","-in","sysctl.proc_translated"],capture_output=True,text=True).stdout.strip() == "1":
+            arch = "arm64"
+        self.bundle = f"wecode-{os_name}-{arch}"
+        self.zip = self.assets / (self.bundle + ".zip")
+        for name in "unzip awk grep cmp mktemp uname getconf sysctl mkdir rm rmdir cat mv cp chmod ln sha256sum shasum basename".split():
+            path = shutil.which(name)
+            if path:
+                (tools/name).symlink_to(path)
+        self.env = dict(os.environ,HOME=str(self.home),PATH=str(tools),FIXTURE_ASSETS=str(self.assets))
+        curl = tools / "curl"
+        curl.write_text('#!/bin/sh\nout=\nwhile [ "$#" -gt 1 ]; do\n  if [ "$1" = "-o" ]; then out=$2; shift 2; else shift; fi\ndone\ncp "$FIXTURE_ASSETS/$(basename "$1")" "$out"\n')
+        curl.chmod(0o755)
+
+    def make_zip(self, unsafe=False, symlink=False):
+        with zipfile.ZipFile(self.zip,"w") as z:
+            names = ["wecode","wecode-app","wecode-tui","wecode-a2a","wecode-acp","wecode-acp-agent","wecode-mcp","wecode-process-supervisor","release.json","web/dist/index.html","web/dist/assets/example.js"]
+            if unsafe:
+                names.append("../escaped")
+            if symlink:
+                names.append("escape-link")
+            for name in names:
+                entry = zipfile.ZipInfo(self.bundle+"/"+name)
+                entry.create_system = 3
+                entry.external_attr = ((stat.S_IFLNK if name=="escape-link" else stat.S_IFREG) | 0o755) << 16
+                z.writestr(entry,"#!/bin/sh\nexit 0\n" if "/" not in name and name != "release.json" else "{}")
+        self.write_sum()
+
+    def write_sum(self, bad=False):
+        digest = "0"*64 if bad else hashlib.sha256(self.zip.read_bytes()).hexdigest()
+        (self.assets/"SHA256SUMS").write_text(digest+"  "+self.zip.name+"\n")
+
+    def run_install(self, version="v1.2.3"):
+        return subprocess.run(["/bin/sh",str(SCRIPT),"--version",version],env=self.env,text=True,capture_output=True)
+
+    def test_success_and_repeat(self):
+        self.make_zip()
+        for _ in range(2):
+            result = self.run_install()
+            self.assertEqual(result.returncode,0,result.stdout+result.stderr)
+        self.assertTrue((self.home/".local/bin/wecode").is_file())
+        other = self.run_install("v1.2.4")
+        self.assertNotEqual(other.returncode,0)
+
+    def test_checksum_mismatch(self):
+        self.make_zip()
+        self.write_sum(bad=True)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("SHA-256 mismatch",result.stderr)
+        self.assertFalse((self.home/".local/bin/wecode").exists())
+
+    def test_traversal(self):
+        self.make_zip(unsafe=True)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("Unsafe",result.stderr)
+        self.assertFalse((self.home/".local/bin/wecode").exists())
+
+    def test_symlink(self):
+        self.make_zip(symlink=True)
+        result = self.run_install()
+        self.assertNotEqual(result.returncode,0)
+        self.assertIn("non-regular",result.stderr)
+
+    def test_unrelated_command_preserved(self):
+        self.make_zip()
+        entry = self.home/".local/bin/wecode"
+        entry.parent.mkdir(parents=True)
+        entry.write_text("unrelated")
+        result = self.run_install()
+        self.assertNotEqual(result.returncode,0)
+        self.assertEqual(entry.read_text(),"unrelated")
+
+if __name__ == "__main__":
+    unittest.main()

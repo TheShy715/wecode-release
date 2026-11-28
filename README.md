@@ -2,7 +2,7 @@
 
 WeCode is a local-first general-purpose AI agent. This is its public distribution repository, not a development mirror.
 
-**Status:** v0.1.0 is published for **Linux x86_64** (glibc). The Unix installer was run against that release and the installed program passed a basic-use check (TUI open/quit, Web, one fixed-model task, reopen). macOS and Windows packages are not published yet and are not qualified; the scripts report an error on a target with no published package.
+**Status:** v0.1.0, v0.1.1 and v0.1.2 are published for **Linux x86_64** (glibc). The Unix installer was run against these releases (install, update, rollback, uninstall) and the installed program passed a basic-use check (TUI open/quit, Web, one fixed-model task, reopen). macOS and Windows packages are not published yet and are not qualified; the scripts report an error on a target with no published package.
 
 ## Install · 安装
 

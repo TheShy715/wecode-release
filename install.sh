@@ -95,7 +95,7 @@ url=$repo/releases/download/$version
 printf 'Installing WeCode %s (%s/%s)...\n' "$version" "$os" "$arch"
 fetch -o "$tmp/SHA256SUMS" "$url/SHA256SUMS" || fail "Cannot download release checksums"
 have_sig=
-if fetch -o "$tmp/SHA256SUMS.sig" "$url/SHA256SUMS.sig"; then
+if fetch -o "$tmp/SHA256SUMS.sig" "$url/SHA256SUMS.sig" 2>/dev/null; then
   have_sig=1
 else
   rm -f "$tmp/SHA256SUMS.sig"

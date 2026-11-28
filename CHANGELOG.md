@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Installer no longer prints a curl 404 when an unsigned release has no SHA256SUMS.sig.
+- Fixture: a concurrent install is refused and keeps the active version.
 - Unix installer can verify an OpenSSH Ed25519 signature over SHA256SUMS when a trust anchor is present, and pins ~/.local/opt/wecode/trusted.pub after the first success. Unsigned current releases still install with HTTPS and SHA-256. No production signing key is designated yet; v0.1.0–v0.1.2 remain unsigned. This is not Apple or Microsoft OS code signing.
 
 ## v0.1.2

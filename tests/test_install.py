@@ -247,6 +247,23 @@ class InstallFixture(unittest.TestCase):
         self.assertFalse((self.home / ".local/opt/wecode/trusted.pub").exists())
 
 
+    def test_concurrent_install_is_refused_and_keeps_the_active_version(self):
+        self.make_zip()
+        self.assertEqual(self.run_install("v1.2.3").returncode, 0)
+        lock = self.home/".local/opt/wecode/.install-lock"
+        self.assertFalse(lock.exists())
+        lock.mkdir()
+        blocked = self.run_install("v1.2.4")
+        self.assertNotEqual(blocked.returncode, 0)
+        self.assertIn("Another installation", blocked.stderr)
+        self.assertTrue(lock.is_dir())
+        self.assertEqual(self.active(), "v1.2.3")
+        self.assertEqual(self.versions(), ["v1.2.3"])
+        lock.rmdir()
+        self.assertEqual(self.run_install("v1.2.4").returncode, 0)
+        self.assertFalse(lock.exists())
+
+
 
 if __name__ == "__main__":
     unittest.main()

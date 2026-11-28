@@ -2,7 +2,7 @@
 
 WeCode is a local-first general-purpose AI agent. This is its public distribution repository, not a development mirror.
 
-**Status:** installation infrastructure is being initialized. No public binary release or native installer qualification has been completed. The scripts below are the intended installation entry points; without a compatible published release they report an error.
+**Status:** v0.1.0 is published for **Linux x86_64** (glibc). The Unix installer was run against that release and the installed program passed a basic-use check (TUI open/quit, Web, one fixed-model task, reopen). macOS and Windows packages are not published yet and are not qualified; the scripts report an error on a target with no published package.
 
 ## Install · 安装
 
@@ -29,7 +29,17 @@ wecode
 wecode web
 ```
 
-首次安装无需管理员权限，不会启动模型、读取密钥或修改已有配置。当前脚本提供首次安装和同版本重复安装；跨版本升级、回退与卸载的完整验证仍待完成。
+首次安装无需管理员权限，不会启动模型、读取密钥或修改已有配置。
+
+## Update, roll back, uninstall · 升级、回退、卸载 (macOS / Linux)
+
+```sh
+wecode update                      # install the latest release and switch to it
+wecode update --version vX.Y.Z     # pin a published version, or roll back to an installed/published one
+wecode uninstall                   # remove the program; keeps your configuration, tasks and projects
+```
+
+Each version is installed in its own directory and a pointer selects the active one, so a failed download, checksum or extraction leaves the current version untouched. A running App keeps running its own version until it is stopped or idle; nothing is stopped or re-run for you. The three most recently installed versions stay on disk (never one that is running). Rolling back does not roll your data back. Windows update/uninstall is not implemented yet: rerun `install.ps1` with `-Version`.
 
 ## Downloads · 下载
 

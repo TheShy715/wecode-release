@@ -4,14 +4,36 @@ umask 077
 fail() { printf 'WeCode: %s\n' "$*" >&2; exit 1; }
 repo=https://github.com/TheShy715/wecode-release
 version=
+uninstall=
+usage='Usage: install.sh [--version vX.Y.Z] | --uninstall'
 case $# in
   0) ;;
-  1) [ "$1" = "--help" ] || fail "Usage: install.sh [--version vX.Y.Z]"
-     printf '%s\n' 'Usage: install.sh [--version vX.Y.Z]' 'Installs for the current user; no sudo. Requires curl, unzip and SHA-256.'; exit 0 ;;
+  1) case "$1" in
+       --help) printf '%s\n' "$usage" 'Installs or updates for the current user; no sudo. --version selects (or rolls back to) a published version; --uninstall removes the program and keeps your configuration, tasks and projects. Requires curl, unzip and SHA-256.'; exit 0 ;;
+       --uninstall) uninstall=1 ;;
+       *) fail "$usage" ;;
+     esac ;;
   2) [ "$1" = "--version" ] || fail "Unknown option: $1"; version=$2 ;;
-  *) fail "Usage: install.sh [--version vX.Y.Z]" ;;
+  *) fail "$usage" ;;
 esac
-for tool in curl unzip awk grep cmp mktemp; do command -v "$tool" >/dev/null 2>&1 || fail "Required system tool missing: $tool"; done
+[ -n "${HOME:-}" ] && [ -d "$HOME" ] || fail "A valid home directory is required"
+root=$HOME/.local/opt/wecode
+bin=$HOME/.local/bin
+entry=$bin/wecode
+managed() { [ -f "$1" ] && [ ! -L "$1" ] && sed -n 2p "$1" | grep -Eq '^# WeCode installer managed entry v[12]$'; }
+running() { command -v ps >/dev/null 2>&1 && ps -axo args= 2>/dev/null | grep -F -- "$root/versions/$1" | grep -qv 'grep'; }
+if [ -n "$uninstall" ]; then
+  [ -d "$root" ] || fail "WeCode is not installed by this installer"
+  if running ""; then fail "WeCode is running from the installed program; run 'wecode stop' first"; fi
+  if [ -e "$entry" ] || [ -L "$entry" ]; then
+    if managed "$entry"; then rm -f -- "$entry"; else printf 'WeCode: left %s in place (not created by this installer)\n' "$entry" >&2; fi
+  fi
+  rm -rf -- "$root/versions" "$root/current"
+  rmdir "$root" 2>/dev/null || :
+  printf '%s\n' 'WeCode program removed. Your configuration, saved tasks and projects were not touched.'
+  exit 0
+fi
+for tool in curl unzip awk grep cmp mktemp sed; do command -v "$tool" >/dev/null 2>&1 || fail "Required system tool missing: $tool"; done
 case "$(uname -s)" in
   Darwin) os=macos;;
   Linux) os=linux; getconf GNU_LIBC_VERSION >/dev/null 2>&1 || fail "This installer currently requires glibc Linux";;
@@ -27,11 +49,7 @@ fi
 printf '%s\n' "$version" | LC_ALL=C grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || fail "Invalid release tag; expected vX.Y.Z"
 bundle=wecode-$os-$arch
 asset=$bundle.zip
-[ -n "${HOME:-}" ] && [ -d "$HOME" ] || fail "A valid home directory is required"
-root=$HOME/.local/opt/wecode
-bin=$HOME/.local/bin
 dest=$root/versions/$version
-entry=$bin/wecode
 mkdir -p "$root/versions" "$bin"
 lock=$root/.install-lock
 mkdir "$lock" 2>/dev/null || fail "Another installation may be running; check before removing the empty lock directory"
@@ -45,9 +63,23 @@ cleanup() {
 trap cleanup 0
 trap 'exit 1' HUP INT TERM
 tmp=$(mktemp -d "$root/.stage.XXXXXXXX") || fail "Cannot create staging directory"
-printf '%s\n' '#!/bin/sh' '# WeCode installer managed entry v1' "exec \"\$HOME/.local/opt/wecode/versions/$version/wecode\" \"\$@\"" > "$tmp/entry"
+cat > "$tmp/entry" <<'ENTRY'
+#!/bin/sh
+# WeCode installer managed entry v2
+root="$HOME/.local/opt/wecode"
+installer=https://raw.githubusercontent.com/TheShy715/wecode-release/main/install.sh
+case "${1:-}" in
+  update|uninstall)
+    command -v curl >/dev/null 2>&1 || { echo "WeCode: curl is required to $1" >&2; exit 1; }
+    script=$(curl -q --proto '=https' --proto-redir '=https' -fsSL "$installer") || { echo "WeCode: cannot download the installer" >&2; exit 1; }
+    if [ "$1" = uninstall ]; then set -- --uninstall; else shift; fi
+    exec /bin/sh -c "$script" wecode-installer "$@" ;;
+esac
+read -r active < "$root/current" 2>/dev/null || { echo "WeCode: no active version; run the installer again" >&2; exit 1; }
+exec "$root/versions/$active/wecode" "$@"
+ENTRY
 if [ -e "$entry" ] || [ -L "$entry" ]; then
-  [ ! -L "$entry" ] && [ -f "$entry" ] && cmp -s "$entry" "$tmp/entry" || fail "Existing command or different installed version at $entry; automatic version switching is not yet supported"
+  managed "$entry" || fail "Existing command at $entry was not created by this installer; refusing to replace it"
 fi
 found=$(command -v wecode 2>/dev/null || :)
 [ -z "$found" ] || [ "$found" = "$entry" ] || fail "Another wecode command already exists: $found"
@@ -87,11 +119,27 @@ else
   [ ! -e "$dest" ] && [ ! -L "$dest" ] || fail "Version directory appeared during installation"
   mv "$src" "$dest" || fail "Cannot activate the version directory"
 fi
-if [ ! -e "$entry" ] && [ ! -L "$entry" ]; then
-  entry_tmp=$(mktemp "$bin/.wecode-entry.XXXXXXXX") || fail "Cannot stage command"
-  cp "$tmp/entry" "$entry_tmp" && chmod 755 "$entry_tmp" && ln "$entry_tmp" "$entry" || fail "Cannot publish command without replacing an existing file"
-fi
+previous=
+[ ! -f "$root/current" ] || previous=$(cat "$root/current" 2>/dev/null || :)
+printf '%s\n' "$version" > "$tmp/current"
+mv -f "$tmp/current" "$root/current" || fail "Cannot activate $version"
+entry_tmp=$(mktemp "$bin/.wecode-entry.XXXXXXXX") || fail "Cannot stage command"
+cp "$tmp/entry" "$entry_tmp" && chmod 755 "$entry_tmp" && mv -f "$entry_tmp" "$entry" || fail "Cannot publish command"
+entry_tmp=
 cmp -s "$entry" "$tmp/entry" && [ -x "$entry" ] || fail "Command entry was changed concurrently"
+# Keep the active version and the two most recently installed ones; never remove a version that is running.
+if command -v ls >/dev/null 2>&1; then
+  keep=0
+  for marker in $(ls -1t "$root"/versions/*/.wecode-install-sha256 2>/dev/null); do
+    name=${marker%/.wecode-install-sha256}; name=${name##*/}
+    keep=$((keep+1))
+    [ "$keep" -le 3 ] || [ "$name" = "$version" ] || running "$name/" || rm -rf -- "$root/versions/$name"
+  done
+fi
+if [ -n "$previous" ] && [ "$previous" != "$version" ]; then
+  printf '\nSwitched WeCode %s -> %s. A running App keeps its version until it is stopped or idle; your configuration and tasks are unchanged.\n' "$previous" "$version"
+  printf '%s\n' "Roll back with: wecode update --version $previous (data is not rolled back)."
+fi
 printf '\nInstalled: %s\n' "$entry"
 case ":$PATH:" in *":$bin:"*) ;; *) printf '%s\n' 'If wecode is not on PATH, run:' '  export PATH="$HOME/.local/bin:$PATH"';; esac
-printf '%s\n' 'Next: wecode setup' 'Then: wecode (terminal) or wecode web (browser)'
+printf '%s\n' 'Next: wecode setup' 'Then: wecode (terminal) or wecode web (browser)' 'Update later with: wecode update'

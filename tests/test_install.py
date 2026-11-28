@@ -29,7 +29,7 @@ class InstallFixture(unittest.TestCase):
             arch = "arm64"
         self.bundle = f"wecode-{os_name}-{arch}"
         self.zip = self.assets / (self.bundle + ".zip")
-        for name in "unzip awk grep cmp mktemp uname getconf sysctl mkdir rm rmdir cat mv cp chmod ln sha256sum shasum basename".split():
+        for name in "unzip awk grep cmp mktemp uname getconf sysctl mkdir rm rmdir cat mv cp chmod ln sha256sum shasum basename sed ls ps sort head tr".split():
             path = shutil.which(name)
             if path:
                 (tools/name).symlink_to(path)
@@ -49,7 +49,7 @@ class InstallFixture(unittest.TestCase):
                 entry = zipfile.ZipInfo(self.bundle+"/"+name)
                 entry.create_system = 3
                 entry.external_attr = ((stat.S_IFLNK if name=="escape-link" else stat.S_IFREG) | 0o755) << 16
-                z.writestr(entry,"#!/bin/sh\nexit 0\n" if "/" not in name and name != "release.json" else "{}")
+                z.writestr(entry,"#!/bin/sh\necho \"$0\"\n" if "/" not in name and name != "release.json" else "{}")
         self.write_sum()
 
     def write_sum(self, bad=False):
@@ -59,14 +59,93 @@ class InstallFixture(unittest.TestCase):
     def run_install(self, version="v1.2.3"):
         return subprocess.run(["/bin/sh",str(SCRIPT),"--version",version],env=self.env,text=True,capture_output=True)
 
+    def run_script(self, *args):
+        return subprocess.run(["/bin/sh",str(SCRIPT),*args],env=self.env,text=True,capture_output=True)
+
+    def active(self):
+        return (self.home/".local/opt/wecode/current").read_text().strip()
+
+    def versions(self):
+        return sorted(p.name for p in (self.home/".local/opt/wecode/versions").iterdir())
+
+    def launched(self):
+        result = subprocess.run([str(self.home/".local/bin/wecode"),"arg"],env=self.env,text=True,capture_output=True)
+        self.assertEqual(result.returncode,0,result.stderr)
+        return result.stdout.strip()
+
     def test_success_and_repeat(self):
         self.make_zip()
         for _ in range(2):
             result = self.run_install()
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertTrue((self.home/".local/bin/wecode").is_file())
-        other = self.run_install("v1.2.4")
-        self.assertNotEqual(other.returncode,0)
+        self.assertTrue(self.launched().endswith("/versions/v1.2.3/wecode"))
+
+    def test_update_switches_and_rolls_back_without_touching_user_data(self):
+        self.make_zip()
+        data = self.home/".wecode/config.json"
+        data.parent.mkdir()
+        data.write_text("user configuration")
+        self.assertEqual(self.run_install("v1.2.3").returncode,0)
+        updated = self.run_install("v1.2.4")
+        self.assertEqual(updated.returncode,0,updated.stdout+updated.stderr)
+        self.assertIn("Switched WeCode v1.2.3 -> v1.2.4",updated.stdout)
+        self.assertEqual(self.active(),"v1.2.4")
+        self.assertTrue(self.launched().endswith("/versions/v1.2.4/wecode"))
+        back = self.run_install("v1.2.3")
+        self.assertEqual(back.returncode,0,back.stdout+back.stderr)
+        self.assertEqual(self.active(),"v1.2.3")
+        self.assertTrue(self.launched().endswith("/versions/v1.2.3/wecode"))
+        self.assertEqual(self.versions(),["v1.2.3","v1.2.4"])
+        self.assertEqual(data.read_text(),"user configuration")
+
+    def test_failed_update_keeps_the_active_version(self):
+        self.make_zip()
+        self.assertEqual(self.run_install("v1.2.3").returncode,0)
+        self.write_sum(bad=True)
+        failed = self.run_install("v1.2.4")
+        self.assertNotEqual(failed.returncode,0)
+        self.assertEqual(self.active(),"v1.2.3")
+        self.assertEqual(self.versions(),["v1.2.3"])
+        self.assertTrue(self.launched().endswith("/versions/v1.2.3/wecode"))
+
+    def test_three_versions_are_kept_locally(self):
+        self.make_zip()
+        for number in range(1,6):
+            self.assertEqual(self.run_install(f"v1.2.{number}").returncode,0)
+            os.utime(self.home/f".local/opt/wecode/versions/v1.2.{number}/.wecode-install-sha256",(1000+number,1000+number))
+        self.assertEqual(self.versions(),["v1.2.3","v1.2.4","v1.2.5"])
+        self.assertEqual(self.active(),"v1.2.5")
+
+    def test_previous_pinned_entry_is_upgraded(self):
+        self.make_zip()
+        entry = self.home/".local/bin/wecode"
+        entry.parent.mkdir(parents=True)
+        entry.write_text('#!/bin/sh\n# WeCode installer managed entry v1\nexec "$HOME/.local/opt/wecode/versions/v1.0.0/wecode" "$@"\n')
+        entry.chmod(0o755)
+        self.assertEqual(self.run_install("v1.2.3").returncode,0)
+        self.assertTrue(self.launched().endswith("/versions/v1.2.3/wecode"))
+
+    def test_uninstall_removes_program_and_keeps_data(self):
+        self.make_zip()
+        data = self.home/".wecode/config.json"
+        data.parent.mkdir()
+        data.write_text("user configuration")
+        self.assertEqual(self.run_install().returncode,0)
+        removed = self.run_script("--uninstall")
+        self.assertEqual(removed.returncode,0,removed.stdout+removed.stderr)
+        self.assertFalse((self.home/".local/bin/wecode").exists())
+        self.assertFalse((self.home/".local/opt/wecode").exists())
+        self.assertEqual(data.read_text(),"user configuration")
+
+    def test_uninstall_leaves_an_unrelated_command(self):
+        self.make_zip()
+        self.assertEqual(self.run_install().returncode,0)
+        entry = self.home/".local/bin/wecode"
+        entry.write_text("unrelated")
+        removed = self.run_script("--uninstall")
+        self.assertEqual(removed.returncode,0)
+        self.assertEqual(entry.read_text(),"unrelated")
 
     def test_checksum_mismatch(self):
         self.make_zip()

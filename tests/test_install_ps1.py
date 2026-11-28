@@ -1,8 +1,9 @@
-"""install.ps1 contract fixtures, run with PowerShell 7 (pwsh) on any OS.
+"""install.ps1 contract fixtures, run with PowerShell 7 (pwsh) on Linux/macOS.
 
 Network cmdlets and Get-Process are shadowed by functions; $env:OS is set to
 Windows_NT. User-scope PATH persistence (HKCU) is a no-op off Windows, so it is
-only covered by the Windows-native checks in docs/release.md.
+only covered by the Windows-native checks. Skipped on Windows, where the
+script would write the real user PATH.
 """
 import hashlib
 import os
@@ -37,7 +38,7 @@ switch ($Mode) {
 '''
 
 
-@unittest.skipUnless(PWSH, "pwsh not installed")
+@unittest.skipUnless(PWSH and os.name != "nt", "needs pwsh on a non-Windows host")
 class InstallPs1Fixture(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

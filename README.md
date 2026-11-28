@@ -18,7 +18,7 @@ Windows PowerShell:
 irm https://raw.githubusercontent.com/TheShy715/wecode-release/main/install.ps1 | iex
 ```
 
-The installer selects a published platform ZIP, checks its SHA-256 and installs for the current user. If a release is independently signed and a trust anchor is present, the Unix installer also verifies an OpenSSH Ed25519 signature over SHA256SUMS; current published versions are not signed that way yet. No Rust, Node.js or Python developer environment is required. Unix needs curl, unzip and a SHA-256 utility (and ssh-keygen only when verifying a signature); Windows needs PowerShell 5.1+ and the binary's runtime prerequisites. Prefer downloading and reviewing a script before executing it; pin its Git commit URL when reproducibility matters.
+The installer selects a published platform ZIP, checks its SHA-256 and installs for the current user. If a release is independently signed and a trust anchor is present, both installers also verify an OpenSSH Ed25519 signature over SHA256SUMS; current published versions are not signed that way yet. No Rust, Node.js or Python developer environment is required. Unix needs curl, unzip and a SHA-256 utility (and ssh-keygen only when verifying a signature); Windows needs PowerShell 5.1+ (and the Windows OpenSSH Client only when verifying a signature) and the binary's runtime prerequisites. Prefer downloading and reviewing a script before executing it; pin its Git commit URL when reproducibility matters.
 
 After installation, follow any displayed PATH instructions, then:
 
@@ -39,7 +39,7 @@ wecode update --version vX.Y.Z     # pin a published version, or roll back to an
 wecode uninstall                   # remove the program; keeps your configuration, tasks and projects
 ```
 
-Each version is installed in its own directory and a pointer selects the active one, so a failed download, checksum or extraction leaves the current version untouched. A running App keeps running its own version until it is stopped or idle; nothing is stopped or re-run for you. The three most recently installed versions stay on disk (never one that is running). Rolling back does not roll your data back. Windows update/uninstall is not implemented yet: rerun `install.ps1` with `-Version`.
+Each version is installed in its own directory and a pointer selects the active one, so a failed download, checksum or extraction leaves the current version untouched. A running App keeps running its own version until it is stopped or idle; nothing is stopped or re-run for you. The three most recently installed versions stay on disk (never one that is running). Rolling back does not roll your data back. On Windows, update by rerunning the installer; select or roll back with `& ([scriptblock]::Create((irm https://raw.githubusercontent.com/TheShy715/wecode-release/main/install.ps1))) -Version vX.Y.Z` and remove the program with `... -Uninstall`. (Windows packages are not published or qualified yet.)
 
 ## Downloads · 下载
 

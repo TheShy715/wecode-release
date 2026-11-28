@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Windows installer (install.ps1): switch versions by rerunning it (`-Version` for rollback), `-Uninstall`, keep three versions (never a running one), and the same optional SHA256SUMS.sig check and trusted.pub pin as Unix. Verified with PowerShell 7 fixtures on Linux only; not yet run on Windows and no Windows package is published.
 - Installer no longer prints a curl 404 when an unsigned release has no SHA256SUMS.sig.
 - Fixture: a concurrent install is refused and keeps the active version.
 - Unix installer can verify an OpenSSH Ed25519 signature over SHA256SUMS when a trust anchor is present, and pins ~/.local/opt/wecode/trusted.pub after the first success. Unsigned current releases still install with HTTPS and SHA-256. No production signing key is designated yet; v0.1.0–v0.1.2 remain unsigned. This is not Apple or Microsoft OS code signing.
